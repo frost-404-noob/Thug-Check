@@ -5,6 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './src/server/app.ts';
+import { hasAnyConfiguredAiProvider, resolveProviderOrder } from './src/server/aiProvider.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -13,9 +14,9 @@ async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
   const port = isProd ? Number(process.env.PORT || 8080) : 3000;
 
-  if (!process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY === 'MY_GEMINI_API_KEY') {
+  if (!hasAnyConfiguredAiProvider()) {
     process.stderr.write(
-      'Warning: GEMINI_API_KEY is not configured. Copy .env.example to .env and set GEMINI_API_KEY before analyzing messages.\n'
+      'Warning: No AI API key is configured. Copy .env.example to .env and set GEMINI_API_KEY, NVIDIA_API_KEY, or OPENAI_API_KEY.\n'
     );
   }
 
@@ -63,7 +64,13 @@ async function startServer() {
 
   server.listen(port, '0.0.0.0', () => {
     process.stdout.write(
-      `${JSON.stringify({ timestamp: new Date().toISOString(), event: 'listening', port, mode: isProd ? 'production' : 'development' })}\n`
+      `${JSON.stringify({
+        timestamp: new Date().toISOString(),
+        event: 'listening',
+        port,
+        mode: isProd ? 'production' : 'development',
+        providers: resolveProviderOrder(),
+      })}\n`
     );
   });
 }

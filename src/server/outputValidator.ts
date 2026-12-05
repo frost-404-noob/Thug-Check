@@ -140,6 +140,15 @@ function normalizeHighlights(
   return nonOverlapping;
 }
 
+function normalizeVerdict(raw: unknown): Verdict | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().toLowerCase();
+  if (cleaned === 'likely scam') return 'Likely Scam';
+  if (cleaned === 'suspicious') return 'Suspicious';
+  if (cleaned === 'looks safe') return 'Looks Safe';
+  return null;
+}
+
 export function validateAndMergeAnalysis(
   rawAiOutput: unknown,
   originalText: string,
@@ -151,30 +160,37 @@ export function validateAndMergeAnalysis(
   }
 
   const rawScore = rawAiOutput.scamScore;
-  if (typeof rawScore !== 'number' || !Number.isFinite(rawScore)) {
+  const parsedScore =
+    typeof rawScore === 'number'
+      ? rawScore
+      : typeof rawScore === 'string' && /^\s*\d{1,3}\s*$/.test(rawScore)
+        ? Number(rawScore.trim())
+        : NaN;
+  if (!Number.isFinite(parsedScore)) {
     return buildFailClosedResponse(rulesResult, redactedDigitCount);
   }
 
-  const rawVerdict = rawAiOutput.verdict;
-  if (typeof rawVerdict !== 'string' || !ALLOWED_AI_VERDICTS.has(rawVerdict as Verdict)) {
+  const rawVerdict = normalizeVerdict(rawAiOutput.verdict);
+  if (!rawVerdict || !ALLOWED_AI_VERDICTS.has(rawVerdict)) {
     return buildFailClosedResponse(rulesResult, redactedDigitCount);
   }
 
   const summary = asNonEmptyString(rawAiOutput.summary, 1000);
   const rawSummaryNe = asNonEmptyString(rawAiOutput.summaryNe, 1000);
   const rawParentsExplainNe = asNonEmptyString(rawAiOutput.parentsExplainNe, 1200);
-  const parentsExplainEn = asNonEmptyString(rawAiOutput.parentsExplainEn, 1200);
+  const parentsExplainEn = asNonEmptyString(rawAiOutput.parentsExplainEn, 1200) ?? summary;
   const rawWhatsappWarningNe = asNonEmptyString(rawAiOutput.whatsappWarningNe, 800);
 
   const summaryNe = rawSummaryNe ? stripUnwantedNepaliSalutation(rawSummaryNe) : null;
   const parentsExplainNe = rawParentsExplainNe ? stripUnwantedNepaliSalutation(rawParentsExplainNe) : null;
-  const whatsappWarningNe = rawWhatsappWarningNe ? stripUnwantedNepaliSalutation(rawWhatsappWarningNe) : null;
+  const whatsappWarningNe =
+    (rawWhatsappWarningNe ? stripUnwantedNepaliSalutation(rawWhatsappWarningNe) : null) ?? summaryNe;
 
   if (!summary || !summaryNe || !parentsExplainNe || !parentsExplainEn || !whatsappWarningNe) {
     return buildFailClosedResponse(rulesResult, redactedDigitCount);
   }
 
-  const clampedAiScore = Math.max(0, Math.min(100, Math.round(rawScore)));
+  const clampedAiScore = Math.max(0, Math.min(100, Math.round(parsedScore)));
   let finalScore = clampedAiScore;
   let finalVerdict = rawVerdict as Verdict;
 

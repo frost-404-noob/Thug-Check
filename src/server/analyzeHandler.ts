@@ -1,5 +1,5 @@
 import type { Language } from '../shared/types.ts';
-import { analyzeWithGemini } from './gemini.ts';
+import { analyzeWithConfiguredProviders } from './aiProvider.ts';
 import { buildFailClosedResponse, validateAndMergeAnalysis } from './outputValidator.ts';
 import {
   createDailyBudget,
@@ -42,7 +42,7 @@ export function createDefaultAnalyzeDeps(): AnalyzeHandlerDeps {
   return {
     rateLimiter: createRateLimiter(10, 60_000),
     dailyBudget: createDailyBudget(getMaxDailyAnalysesFromEnv()),
-    analyzerFn: analyzeWithGemini,
+    analyzerFn: analyzeWithConfiguredProviders,
   };
 }
 
@@ -143,7 +143,8 @@ export async function processAnalyzeRequest(params: {
 
     return { status: 200, body: merged };
   } catch (err) {
-    const errStatus = (err as { status?: number })?.status;
+    const errObj = err as { status?: number; providerFailures?: Array<{ provider: string; status?: number }> };
+    const errStatus = errObj?.status;
     // Fail closed with generic message; never expose stack traces or API keys
     if (errStatus === 429) {
       const fallback = buildFailClosedResponse(rulesResult, redaction.redactedCount, 'quota');
@@ -153,6 +154,19 @@ export async function processAnalyzeRequest(params: {
           error:
             'AI service quota reached temporarily. Please wait a minute and retry, or check your API key tier in Settings > Secrets.',
           code: 'UPSTREAM_RATE_LIMIT',
+          fallback,
+        },
+      };
+    }
+
+    if (errStatus === 401 || errStatus === 403) {
+      const fallback = buildFailClosedResponse(rulesResult, redaction.redactedCount, 'unavailable');
+      return {
+        status: 503,
+        body: {
+          error:
+            'Configured AI API key was rejected by the provider (401/403). Please verify your key in Settings > Secrets.',
+          code: 'AI_AUTH_ERROR',
           fallback,
         },
       };

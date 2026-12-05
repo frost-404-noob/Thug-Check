@@ -22,6 +22,11 @@ import {
 import { createApp } from '../src/server/app.ts';
 import healthzHandler from '../api/healthz.js';
 import { createAnalyzeHandler } from '../api/analyze.js';
+import {
+  analyzeWithConfiguredProviders,
+  resolveProviderOrder,
+  validateOpenAiCompatBaseUrl,
+} from '../src/server/aiProvider.ts';
 
 function validPngBase64(): string {
   // Minimal valid 1x1 PNG header + bytes
@@ -333,5 +338,85 @@ test('Vercel serverless /api/healthz.js & /api/analyze.js preserve headers, limi
       new Promise<void>((resolve, reject) => analyzeServer.close((e) => (e ? reject(e) : resolve()))),
     ]);
   }
+});
+
+test('Multi-provider AI routing supports NVIDIA_API_KEY / OpenAI-compatible keys and blocks SSRF base URLs', async () => {
+  assert.deepEqual(
+    resolveProviderOrder({ NVIDIA_API_KEY: '"nvapi-test-key"' } as NodeJS.ProcessEnv),
+    ['nvidia']
+  );
+  assert.deepEqual(
+    resolveProviderOrder({
+      GEMINI_API_KEY: 'AIzaTestGeminiKey12345678901234567890123',
+      NVIDIA_API_KEY: 'nvapi-test-key',
+    } as NodeJS.ProcessEnv),
+    ['nvidia', 'gemini']
+  );
+  assert.deepEqual(
+    resolveProviderOrder({
+      GEMINI_API_KEY: 'nvapi-pasted-into-gemini-slot',
+    } as NodeJS.ProcessEnv),
+    ['nvidia']
+  );
+  assert.deepEqual(
+    resolveProviderOrder({
+      GEMINI_API_KEY: 'MY_GEMINI_API_KEY',
+      NVIDIA_API_KEY: 'nvapi-test-key',
+      OPENAI_API_KEY: 'sk-test-key',
+      AI_PROVIDER: 'openai',
+    } as NodeJS.ProcessEnv),
+    ['openai', 'nvidia']
+  );
+
+  // SSRF protection on custom OpenAI-compatible base URLs
+  assert.throws(() => validateOpenAiCompatBaseUrl('http://api.openai.com/v1'), /HTTPS/i);
+  assert.throws(() => validateOpenAiCompatBaseUrl('https://169.254.169.254/latest'), /not permitted/i);
+  assert.throws(() => validateOpenAiCompatBaseUrl('https://127.0.0.1:8080/v1'), /not permitted/i);
+  assert.equal(validateOpenAiCompatBaseUrl('https://api.groq.com/openai/v1/'), 'https://api.groq.com/openai/v1');
+
+  let calledUrl = '';
+  let calledAuth = '';
+  let callCount = 0;
+  const result = await analyzeWithConfiguredProviders({
+    redactedText: 'Verify eSewa KYC',
+    language: 'en',
+    env: { NVIDIA_API_KEY: 'nvapi-test-only' } as NodeJS.ProcessEnv,
+    fetchImpl: (async (url: string | URL | Request, init?: RequestInit) => {
+      callCount += 1;
+      calledUrl = String(url);
+      calledAuth = String((init?.headers as Record<string, string>)?.Authorization ?? '');
+      if (callCount === 1) {
+        return new Response(JSON.stringify({ error: 'response_format unsupported' }), { status: 400 });
+      }
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  scamScore: 88,
+                  verdict: 'Likely Scam',
+                  summary: 'Fake KYC prompt.',
+                  summaryNe: 'नक्कली सन्देश।',
+                  parentsExplainNe: 'यो ठगी हो।',
+                  parentsExplainEn: 'This is a scam.',
+                  tactics: [],
+                  actionSteps: [],
+                  highlightPhrases: [],
+                  whatsappWarningNe: 'सावधान!',
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      );
+    }) as typeof fetch,
+  });
+
+  assert.equal(callCount, 2);
+  assert.equal(calledUrl, 'https://integrate.api.nvidia.com/v1/chat/completions');
+  assert.equal(calledAuth, 'Bearer nvapi-test-only');
+  assert.equal((result as { scamScore: number }).scamScore, 88);
 });
 

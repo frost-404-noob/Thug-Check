@@ -4,7 +4,7 @@ import {
   processAnalyzeRequest,
   type AnalyzerFn,
 } from './analyzeHandler.ts';
-import { analyzeWithGemini } from './gemini.ts';
+import { analyzeWithConfiguredProviders } from './aiProvider.ts';
 import { createSecurityHeadersMiddleware } from './headers.ts';
 import {
   createDailyBudget,
@@ -28,7 +28,7 @@ export function createApp(deps: AppDependencies = {}): Express {
 
   const rateLimiter = deps.rateLimiter ?? createRateLimiter(10, 60_000);
   const dailyBudget = deps.dailyBudget ?? createDailyBudget(getMaxDailyAnalysesFromEnv());
-  const analyzerFn = deps.analyzerFn ?? analyzeWithGemini;
+  const analyzerFn = deps.analyzerFn ?? analyzeWithConfiguredProviders;
 
   app.use(createSecurityHeadersMiddleware(Boolean(deps.devPreview)));
 

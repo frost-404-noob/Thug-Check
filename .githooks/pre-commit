@@ -8,7 +8,7 @@ fi
 
 STAGED_DIFF=$(git diff --cached -U0 -- . ':!docs/' ':!.env.example' ':!tests/' || true)
 
-if printf '%s' "$STAGED_DIFF" | grep -qE '(AIza[0-9A-Za-z\-_]{35}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|ghp_[0-9A-Za-z]{36}|GEMINI_API_KEY=[A-Za-z0-9_\-]{12,})'; then
+if printf '%s' "$STAGED_DIFF" | grep -qE '(AIza[0-9A-Za-z\-_]{35}|nvapi-[0-9A-Za-z\-_]{20,}|sk-[A-Za-z0-9\-_]{20,}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|ghp_[0-9A-Za-z]{36}|(GEMINI|NVIDIA|OPENAI|AI)_API_KEY=[A-Za-z0-9_\-]{12,})'; then
   echo "BLOCKED: Potential secret or API key detected in staged changes."
   echo "Remove the secret and store credentials in Google Secret Manager or .env (gitignored)."
   exit 1
