@@ -1,0 +1,6 @@
+{
+  "name": "ठग Check (Thaga Check)",
+  "description": "AI-powered scam message, screenshot, and call detector built for Nepal with bilingual English and Nepali support.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

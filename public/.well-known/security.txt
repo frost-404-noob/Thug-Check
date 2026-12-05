@@ -1,0 +1,5 @@
+Contact: mailto:security@corpse404.example
+Expires: 2027-12-31T23:59:59.000Z
+Preferred-Languages: en, ne
+Canonical: https://github.com/CORPSE404-exe/Thug-Checker/blob/main/public/.well-known/security.txt
+Policy: https://github.com/CORPSE404-exe/Thug-Checker/blob/main/SECURITY.md

@@ -1,0 +1,47 @@
+name: Deploy to Google Cloud Run (WIF)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  REGION: asia-south1
+  SERVICE_NAME: thaga-check
+
+jobs:
+  deploy:
+    name: Build & Deploy via Workload Identity Federation
+    runs-on: ubuntu-latest
+    if: vars.GCP_PROJECT_ID != '' && vars.GCP_WIF_PROVIDER != '' && vars.GCP_SERVICE_ACCOUNT != ''
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Deploy to Cloud Run (hardened single-instance, Secret Manager)
+        run: |
+          gcloud run deploy "${{ env.SERVICE_NAME }}" \
+            --source . \
+            --region "${{ env.REGION }}" \
+            --project "${{ vars.GCP_PROJECT_ID }}" \
+            --allow-unauthenticated \
+            --max-instances=1 \
+            --concurrency=20 \
+            --timeout=30s \
+            --memory=512Mi \
+            --cpu=1 \
+            --port=8080 \
+            --service-account="${{ vars.CLOUDRUN_RUNTIME_SA }}" \
+            --set-secrets="GEMINI_API_KEY=GEMINI_API_KEY:latest" \
+            --set-env-vars="NODE_ENV=production,MAX_DAILY_ANALYSES=500"

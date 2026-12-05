@@ -1,0 +1,22 @@
+name: Bug Report
+description: Report a functional bug in ठग Check (never paste real OTPs, passwords, or secrets)
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Privacy Warning:** Never paste real OTPs, MPINs, bank account numbers, passwords, or API keys in public GitHub issues.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the issue and expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true

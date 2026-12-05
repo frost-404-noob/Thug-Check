@@ -1,0 +1,17 @@
+node_modules/
+build/
+dist/
+dist-server/
+coverage/
+.vite/
+.DS_Store
+*.log
+*.pem
+*.key
+sbom*.json
+trivy-results.sarif
+*.tsbuildinfo
+.npm/
+.env
+.env*
+!.env.example

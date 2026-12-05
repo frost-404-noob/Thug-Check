@@ -1,0 +1,9 @@
+# Require security & server owner review on security-critical paths
+*                               @CORPSE404-exe
+/.github/                       @CORPSE404-exe
+/Dockerfile                     @CORPSE404-exe
+/SECURITY.md                    @CORPSE404-exe
+/package.json                   @CORPSE404-exe
+/package-lock.json              @CORPSE404-exe
+/server.ts                      @CORPSE404-exe
+/src/server/                    @CORPSE404-exe

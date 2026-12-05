@@ -1,0 +1,13 @@
+.git
+.github
+.githooks
+node_modules
+dist
+dist-server
+.env
+.env*
+tests
+docs
+*.log
+*.md
+.DS_Store

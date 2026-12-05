@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a Security Vulnerability (Private)
+    url: https://github.com/CORPSE404-exe/Thug-Checker/security/advisories/new
+    about: Do NOT open public issues for security bugs. Report privately here or see SECURITY.md.
