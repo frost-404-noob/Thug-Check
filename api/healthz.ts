@@ -1,11 +1,10 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { applySecurityHeadersToResponse } from '../src/server/headers.ts';
 
 /**
  * Vercel Serverless Function for GET /api/healthz (and /healthz rewrite).
- * @param {import('node:http').IncomingMessage & { method?: string }} req
- * @param {import('node:http').ServerResponse} res
  */
-export default function handler(req, res) {
+export default function handler(req: IncomingMessage, res: ServerResponse): void {
   applySecurityHeadersToResponse(res, false);
   res.setHeader('Cache-Control', 'no-store');
 

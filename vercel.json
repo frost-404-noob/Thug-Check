@@ -3,10 +3,10 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "functions": {
-    "api/analyze.js": {
+    "api/analyze.ts": {
       "maxDuration": 30
     },
-    "api/healthz.js": {
+    "api/healthz.ts": {
       "maxDuration": 10
     }
   },

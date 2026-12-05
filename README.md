@@ -16,8 +16,8 @@ Built following a strict Shift-Left Secure SDLC with traceable security requirem
 ```text
 .
 ├── api/
-│   ├── analyze.js                       # Vercel Serverless Function (POST /api/analyze) reusing src/server/*
-│   └── healthz.js                       # Vercel Serverless Function (GET /api/healthz, rewritten from /healthz)
+│   ├── analyze.ts                       # Vercel Serverless Function (POST /api/analyze) reusing src/server/*
+│   └── healthz.ts                       # Vercel Serverless Function (GET /api/healthz, rewritten from /healthz)
 ├── .github/
 │   ├── CODEOWNERS                      # Enforces owner review on workflows, Dockerfile & server code
 │   ├── PULL_REQUEST_TEMPLATE.md         # Security & SDLC checklist for PRs
@@ -78,7 +78,7 @@ npm run dev
 
 ## Vercel Serverless Deployment
 
-Vercel serves the Vite-built `dist/` frontend as static files with security headers configured in `vercel.json`, routes `/api/analyze` to `api/analyze.js` (`maxDuration: 30`), and rewrites `/healthz` to `api/healthz.js`.
+Vercel serves the Vite-built `dist/` frontend as static files with security headers configured in `vercel.json`, routes `/api/analyze` to `api/analyze.ts` (`maxDuration: 30`), and rewrites `/healthz` to `api/healthz.ts`.
 
 1. Import `frost-404-noob/Thug-Checker` into Vercel (Node.js 22.x).
 2. In **Project Settings > Environment Variables**, configure only server-side environment variables:

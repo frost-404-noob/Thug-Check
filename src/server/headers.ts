@@ -38,7 +38,7 @@ export const PROD_SECURITY_HEADERS: ReadonlyArray<readonly [string, string]> = [
 ];
 
 export function applySecurityHeadersToResponse(
-  res: Pick<Response, 'setHeader'>,
+  res: { setHeader(name: string, value: string): unknown },
   devPreview = false
 ): void {
   if (!devPreview) {

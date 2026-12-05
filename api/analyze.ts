@@ -1,6 +1,8 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   createDefaultAnalyzeDeps,
   processAnalyzeRequest,
+  type AnalyzeHandlerDeps,
 } from '../src/server/analyzeHandler.ts';
 import { applySecurityHeadersToResponse } from '../src/server/headers.ts';
 import { extractClientIp } from '../src/server/rateLimit.ts';
@@ -8,13 +10,14 @@ import { extractClientIp } from '../src/server/rateLimit.ts';
 const MAX_JSON_BYTES = 6 * 1024 * 1024;
 const defaultDeps = createDefaultAnalyzeDeps();
 
-/**
- * @param {import('node:http').ServerResponse} res
- * @param {number} status
- * @param {unknown} body
- * @param {Record<string, string>=} extraHeaders
- */
-function sendJson(res, status, body, extraHeaders) {
+type VercelApiRequest = IncomingMessage & { body?: unknown; ip?: string };
+
+function sendJson(
+  res: ServerResponse,
+  status: number,
+  body: unknown,
+  extraHeaders?: Record<string, string>
+): void {
   if (extraHeaders) {
     for (const [key, value] of Object.entries(extraHeaders)) {
       res.setHeader(key, value);
@@ -27,23 +30,17 @@ function sendJson(res, status, body, extraHeaders) {
 }
 
 class JsonRequestError extends Error {
-  /**
-   * @param {number} status
-   * @param {string} code
-   * @param {string} message
-   */
-  constructor(status, code, message) {
+  status: number;
+  code: string;
+
+  constructor(status: number, code: string, message: string) {
     super(message);
     this.status = status;
     this.code = code;
   }
 }
 
-/**
- * @param {import('node:http').IncomingMessage & { body?: unknown }} req
- * @returns {Promise<unknown>}
- */
-async function readJsonBody(req) {
+async function readJsonBody(req: VercelApiRequest): Promise<unknown> {
   const contentLengthHeader = req.headers['content-length'];
   if (typeof contentLengthHeader === 'string') {
     const contentLength = Number(contentLengthHeader);
@@ -82,12 +79,11 @@ async function readJsonBody(req) {
     return req.body;
   }
 
-  /** @type {Buffer[]} */
-  const chunks = [];
+  const chunks: Buffer[] = [];
   let totalBytes = 0;
 
   for await (const chunk of req) {
-    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array | string);
     totalBytes += buf.length;
     if (totalBytes > MAX_JSON_BYTES) {
       throw new JsonRequestError(413, 'PAYLOAD_TOO_LARGE', 'Request payload exceeds 6 MB limit.');
@@ -104,21 +100,16 @@ async function readJsonBody(req) {
 }
 
 /**
- * Creates a Vercel-compatible request handler reusing the shared security & AI modules.
- * @param {Partial<import('../src/server/analyzeHandler.ts').AnalyzeHandlerDeps>=} customDeps
+ * Creates a Vercel-compatible TypeScript request handler reusing the shared security & AI modules.
  */
-export function createAnalyzeHandler(customDeps = {}) {
-  const deps = {
+export function createAnalyzeHandler(customDeps: Partial<AnalyzeHandlerDeps> = {}) {
+  const deps: AnalyzeHandlerDeps = {
     rateLimiter: customDeps.rateLimiter ?? defaultDeps.rateLimiter,
     dailyBudget: customDeps.dailyBudget ?? defaultDeps.dailyBudget,
     analyzerFn: customDeps.analyzerFn ?? defaultDeps.analyzerFn,
   };
 
-  /**
-   * @param {import('node:http').IncomingMessage & { body?: unknown; ip?: string }} req
-   * @param {import('node:http').ServerResponse} res
-   */
-  return async function handler(req, res) {
+  return async function handler(req: VercelApiRequest, res: ServerResponse): Promise<void> {
     const start = Date.now();
     applySecurityHeadersToResponse(res, false);
 
@@ -150,7 +141,7 @@ export function createAnalyzeHandler(customDeps = {}) {
       return;
     }
 
-    let parsedBody;
+    let parsedBody: unknown;
     try {
       parsedBody = await readJsonBody(req);
     } catch (err) {

@@ -20,8 +20,8 @@ import {
   extractClientIp,
 } from '../src/server/rateLimit.ts';
 import { createApp } from '../src/server/app.ts';
-import healthzHandler from '../api/healthz.js';
-import { createAnalyzeHandler } from '../api/analyze.js';
+import healthzHandler from '../api/healthz.ts';
+import { createAnalyzeHandler } from '../api/analyze.ts';
 import {
   analyzeWithConfiguredProviders,
   resolveProviderOrder,
@@ -272,7 +272,7 @@ test('Upstream 429 RESOURCE_EXHAUSTED returns 429 with fail-closed fallback and 
   }
 });
 
-test('Vercel serverless /api/healthz.js & /api/analyze.js preserve headers, limits, and fail-closed behavior', async () => {
+test('Vercel serverless /api/healthz.ts & /api/analyze.ts preserve headers, limits, and fail-closed behavior', async () => {
   const healthServer = http.createServer(healthzHandler);
   await new Promise<void>((resolve) => healthServer.listen(0, '127.0.0.1', resolve));
   const healthAddr = healthServer.address();
