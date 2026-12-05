@@ -1,6 +1,6 @@
 # ठग Check (Thaga Check)
 
-AI-powered scam message, screenshot, and call detector built for Nepal (`CORPSE404-exe/Thug-Checker`).  
+AI-powered scam message, screenshot, and call detector built for Nepal (`frost-404-noob/Thug-Checker`).  
 Built following a strict Shift-Left Secure SDLC with traceable security requirements (`SR-01`–`SR-16`), STRIDE threat modeling, fail-closed deterministic rules + Gemini multimodal structured JSON analysis, and zero server-side persistence of user messages.
 
 ## Features
@@ -80,7 +80,7 @@ npm run dev
 
 Vercel serves the Vite-built `dist/` frontend as static files with security headers configured in `vercel.json`, routes `/api/analyze` to `api/analyze.js` (`maxDuration: 30`), and rewrites `/healthz` to `api/healthz.js`.
 
-1. Import `CORPSE404-exe/Thug-Checker` into Vercel (Node.js 22.x).
+1. Import `frost-404-noob/Thug-Checker` into Vercel (Node.js 22.x).
 2. In **Project Settings > Environment Variables**, configure only server-side environment variables:
    - `GEMINI_API_KEY` (required)
    - `GEMINI_MODEL` (optional, defaults to `gemini-4-hydrogen`)
@@ -135,7 +135,7 @@ gcloud run deploy "$SERVICE_NAME" \
 gcloud run services describe "$SERVICE_NAME" --region "$REGION" --format="value(status.url)"
 ```
 
-## Push to GitHub (`CORPSE404-exe/Thug-Checker`)
+## Push to GitHub (`frost-404-noob/Thug-Checker`)
 
 ```bash
 git init
@@ -144,6 +144,6 @@ git config core.hooksPath .githooks
 chmod +x .githooks/pre-commit
 git add .
 git commit -m "feat: hardened release with Vercel serverless functions (Gates 1-7)"
-git remote add origin https://github.com/CORPSE404-exe/Thug-Checker.git
+git remote add origin https://github.com/frost-404-noob/Thug-Checker.git
 git push -u origin main
 ```
