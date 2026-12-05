@@ -20,6 +20,8 @@ import {
   extractClientIp,
 } from '../src/server/rateLimit.ts';
 import { createApp } from '../src/server/app.ts';
+import healthzHandler from '../api/healthz.js';
+import { createAnalyzeHandler } from '../api/analyze.js';
 
 function validPngBase64(): string {
   // Minimal valid 1x1 PNG header + bytes
@@ -264,3 +266,72 @@ test('Upstream 429 RESOURCE_EXHAUSTED returns 429 with fail-closed fallback and 
     await srv.close();
   }
 });
+
+test('Vercel serverless /api/healthz.js & /api/analyze.js preserve headers, limits, and fail-closed behavior', async () => {
+  const healthServer = http.createServer(healthzHandler);
+  await new Promise<void>((resolve) => healthServer.listen(0, '127.0.0.1', resolve));
+  const healthAddr = healthServer.address();
+  if (!healthAddr || typeof healthAddr === 'string') throw new Error('No addr');
+
+  const analyzeHandler = createAnalyzeHandler({
+    rateLimiter: createRateLimiter(10, 60_000),
+    dailyBudget: createDailyBudget(10),
+    analyzerFn: async () => {
+      throw new Error('INTERNAL_GEMINI_SECRET_FAILURE');
+    },
+  });
+  const analyzeServer = http.createServer(analyzeHandler);
+  await new Promise<void>((resolve) => analyzeServer.listen(0, '127.0.0.1', resolve));
+  const analyzeAddr = analyzeServer.address();
+  if (!analyzeAddr || typeof analyzeAddr === 'string') throw new Error('No addr');
+
+  try {
+    const hRes = await fetch(`http://127.0.0.1:${healthAddr.port}/api/healthz`);
+    assert.equal(hRes.status, 200);
+    assert.ok(hRes.headers.get('content-security-policy')?.includes("default-src 'self'"));
+    assert.ok(hRes.headers.get('strict-transport-security')?.includes('max-age=63072000'));
+    assert.equal(hRes.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(hRes.headers.get('referrer-policy'), 'no-referrer');
+    assert.ok(hRes.headers.get('permissions-policy')?.includes('microphone=(self)'));
+    assert.equal(hRes.headers.get('cross-origin-opener-policy'), 'same-origin');
+
+    const hPost = await fetch(`http://127.0.0.1:${healthAddr.port}/api/healthz`, { method: 'POST' });
+    assert.equal(hPost.status, 405);
+
+    const aGet = await fetch(`http://127.0.0.1:${analyzeAddr.port}/api/analyze`, { method: 'GET' });
+    assert.equal(aGet.status, 405);
+
+    const aWrongType = await fetch(`http://127.0.0.1:${analyzeAddr.port}/api/analyze`, {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain' },
+      body: 'hello',
+    });
+    assert.equal(aWrongType.status, 415);
+
+    const aMalformed = await fetch(`http://127.0.0.1:${analyzeAddr.port}/api/analyze`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{not-json',
+    });
+    assert.equal(aMalformed.status, 400);
+
+    const aFailClosed = await fetch(`http://127.0.0.1:${analyzeAddr.port}/api/analyze`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text: 'Verify eSewa KYC at https://esewa-kyc.xyz', language: 'en' }),
+    });
+    assert.equal(aFailClosed.status, 503);
+    const bodyText = await aFailClosed.text();
+    assert.equal(bodyText.includes('INTERNAL_GEMINI_SECRET_FAILURE'), false);
+    assert.equal(bodyText.includes('at '), false);
+    const parsed = JSON.parse(bodyText) as { code: string; fallback: { verdict: string } };
+    assert.equal(parsed.code, 'AI_UNAVAILABLE');
+    assert.equal(parsed.fallback.verdict, FAIL_CLOSED_VERDICT);
+  } finally {
+    await Promise.all([
+      new Promise<void>((resolve, reject) => healthServer.close((e) => (e ? reject(e) : resolve()))),
+      new Promise<void>((resolve, reject) => analyzeServer.close((e) => (e ? reject(e) : resolve()))),
+    ]);
+  }
+});
+

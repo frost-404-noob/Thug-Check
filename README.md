@@ -15,6 +15,9 @@ Built following a strict Shift-Left Secure SDLC with traceable security requirem
 
 ```text
 .
+├── api/
+│   ├── analyze.js                       # Vercel Serverless Function (POST /api/analyze) reusing src/server/*
+│   └── healthz.js                       # Vercel Serverless Function (GET /api/healthz, rewritten from /healthz)
 ├── .github/
 │   ├── CODEOWNERS                      # Enforces owner review on workflows, Dockerfile & server code
 │   ├── PULL_REQUEST_TEMPLATE.md         # Security & SDLC checklist for PRs
@@ -33,7 +36,7 @@ Built following a strict Shift-Left Secure SDLC with traceable security requirem
 ├── src/
 │   ├── components/                      # XSS-safe React components (ScamMeter, ResultsPanel, EmergencyGuide)
 │   ├── data/demos.ts                    # Bilingual UI strings + 5 Nepal demo messages
-│   ├── server/                          # Express backend, validation, redaction, defanging, rules, Gemini, rate limits
+│   ├── server/                          # Shared validation, redaction, defanging, rules, Gemini, output validator, rate limits
 │   ├── shared/types.ts                  # Shared strict TypeScript contracts
 │   └── utils/                           # Client EXIF canvas strip, safe text segmentation, opt-in history
 ├── tests/                               # Security, abuse-case, and frontend XSS tests
@@ -44,8 +47,8 @@ Built following a strict Shift-Left Secure SDLC with traceable security requirem
 ├── LICENSE                              # Apache-2.0 License
 ├── SECURITY.md                          # Vulnerability disclosure policy
 ├── package.json & package-lock.json     # Deterministic npm lockfile for npm ci & audit
-├── server.ts                            # Single-origin Node server with Slowloris timeouts
-└── vercel.json                          # Alternative serverless config (with single-instance caveat)
+├── server.ts                            # Single-origin Node server with Slowloris timeouts (local dev & Cloud Run)
+└── vercel.json                          # Vercel static dist/ + serverless functions, security headers & 30s maxDuration
 ```
 
 ---
@@ -60,7 +63,7 @@ chmod +x .githooks/pre-commit
 
 # 2. Configure local secrets (never commit .env)
 cp .env.example .env
-# Edit .env and set GEMINI_API_KEY
+# Edit .env and set GEMINI_API_KEY (and optionally GEMINI_MODEL, MAX_DAILY_ANALYSES)
 
 # 3. Run tests, typecheck, and build
 npm test
@@ -70,6 +73,21 @@ npm run build
 # 4. Start local single-origin dev server (http://localhost:3000)
 npm run dev
 ```
+
+---
+
+## Vercel Serverless Deployment
+
+Vercel serves the Vite-built `dist/` frontend as static files with security headers configured in `vercel.json`, routes `/api/analyze` to `api/analyze.js` (`maxDuration: 30`), and rewrites `/healthz` to `api/healthz.js`.
+
+1. Import `CORPSE404-exe/Thug-Checker` into Vercel (Node.js 22.x).
+2. In **Project Settings > Environment Variables**, configure only server-side environment variables:
+   - `GEMINI_API_KEY` (required)
+   - `GEMINI_MODEL` (optional, defaults to `gemini-4-hydrogen`)
+   - `MAX_DAILY_ANALYSES` (optional, defaults to `500`)
+3. Deploy (`vercel --prod` or push to `main`).
+
+> **Important Serverless Security Note:** On Vercel and other serverless platforms, in-memory rate limits (`10 req/min/IP`) and daily budget caps (`MAX_DAILY_ANALYSES`) are **per ephemeral function instance**, not global across concurrent instances. For strict global caps, configure distributed storage (e.g., Upstash Redis / Vercel KV) or deploy the single-instance Cloud Run container below.
 
 ---
 
@@ -125,9 +143,7 @@ git branch -M main
 git config core.hooksPath .githooks
 chmod +x .githooks/pre-commit
 git add .
-git commit -m "feat: initial hardened release of Thaga Check (Gates 1-7)"
+git commit -m "feat: hardened release with Vercel serverless functions (Gates 1-7)"
 git remote add origin https://github.com/CORPSE404-exe/Thug-Checker.git
 git push -u origin main
 ```
-
-> **Note on Vercel (`vercel.json`):** An alternative `vercel.json` is included, but on serverless platforms in-memory rate limits (`10/min/IP`) and daily budget caps apply per ephemeral instance rather than globally.

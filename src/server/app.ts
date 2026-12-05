@@ -1,8 +1,11 @@
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
-import type { Language } from '../shared/types.ts';
+import {
+  getMaxDailyAnalysesFromEnv,
+  processAnalyzeRequest,
+  type AnalyzerFn,
+} from './analyzeHandler.ts';
 import { analyzeWithGemini } from './gemini.ts';
 import { createSecurityHeadersMiddleware } from './headers.ts';
-import { buildFailClosedResponse, validateAndMergeAnalysis } from './outputValidator.ts';
 import {
   createDailyBudget,
   createRateLimiter,
@@ -10,24 +13,12 @@ import {
   type DailyBudget,
   type RateLimiter,
 } from './rateLimit.ts';
-import { redactSensitiveDigits } from './redact.ts';
-import { runDeterministicRules } from './rules.ts';
-import {
-  InputValidationError,
-  normalizeAndValidateText,
-  validateImagePayload,
-} from './validation.ts';
 
 export interface AppDependencies {
   devPreview?: boolean;
   rateLimiter?: RateLimiter;
   dailyBudget?: DailyBudget;
-  analyzerFn?: (params: {
-    redactedText: string;
-    imageBuffer?: Buffer;
-    imageMimeType?: 'image/png' | 'image/jpeg' | 'image/webp';
-    language: Language;
-  }) => Promise<unknown>;
+  analyzerFn?: AnalyzerFn;
 }
 
 export function createApp(deps: AppDependencies = {}): Express {
@@ -35,9 +26,8 @@ export function createApp(deps: AppDependencies = {}): Express {
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
 
-  const maxDaily = Math.max(1, Number(process.env.MAX_DAILY_ANALYSES || 500) || 500);
   const rateLimiter = deps.rateLimiter ?? createRateLimiter(10, 60_000);
-  const dailyBudget = deps.dailyBudget ?? createDailyBudget(maxDaily);
+  const dailyBudget = deps.dailyBudget ?? createDailyBudget(getMaxDailyAnalysesFromEnv());
   const analyzerFn = deps.analyzerFn ?? analyzeWithGemini;
 
   app.use(createSecurityHeadersMiddleware(Boolean(deps.devPreview)));
@@ -84,97 +74,18 @@ export function createApp(deps: AppDependencies = {}): Express {
     express.json({ limit: '6mb', strict: true }),
     async (req: Request, res: Response) => {
       const clientIp = extractClientIp(req);
-      const rateCheck = rateLimiter.check(clientIp);
-      if (!rateCheck.allowed) {
-        res.setHeader('Retry-After', String(rateCheck.retryAfterSec));
-        res.status(429).json({
-          error: 'Too many requests. Please wait a minute before trying again.',
-          code: 'RATE_LIMITED',
-        });
-        return;
-      }
+      const result = await processAnalyzeRequest({
+        clientIp,
+        body: req.body,
+        deps: { rateLimiter, dailyBudget, analyzerFn },
+      });
 
-      const budgetCheck = dailyBudget.consume();
-      if (!budgetCheck.allowed) {
-        res.status(503).json({
-          error: 'Daily safety analysis budget reached. Service is temporarily paused to protect capacity.',
-          code: 'DAILY_BUDGET_EXHAUSTED',
-        });
-        return;
-      }
-
-      const body = req.body;
-      if (typeof body !== 'object' || body === null || Array.isArray(body)) {
-        res.status(400).json({ error: 'Request body must be a JSON object.', code: 'INVALID_BODY' });
-        return;
-      }
-
-      const language: Language = body.language === 'ne' ? 'ne' : 'en';
-
-      let normalizedText = '';
-      let validatedImage: { buffer: Buffer; mimeType: 'image/png' | 'image/jpeg' | 'image/webp' } | undefined;
-
-      try {
-        normalizedText = normalizeAndValidateText(body.text);
-        if (body.imageBase64 !== undefined && body.imageBase64 !== null && body.imageBase64 !== '') {
-          validatedImage = validateImagePayload(body.imageBase64, body.imageMimeType);
+      if (result.headers) {
+        for (const [key, value] of Object.entries(result.headers)) {
+          res.setHeader(key, value);
         }
-      } catch (err) {
-        if (err instanceof InputValidationError) {
-          res.status(err.statusCode).json({ error: err.message, code: err.code });
-          return;
-        }
-        res.status(400).json({ error: 'Invalid input.', code: 'INVALID_INPUT' });
-        return;
       }
-
-      if (normalizedText.trim().length === 0 && !validatedImage) {
-        res.status(400).json({
-          error: 'Please provide message text or a screenshot to analyze.',
-          code: 'EMPTY_SUBMISSION',
-        });
-        return;
-      }
-
-      const redaction = redactSensitiveDigits(normalizedText);
-      const rulesResult = runDeterministicRules(normalizedText);
-
-      try {
-        const rawAiOutput = await analyzerFn({
-          redactedText: redaction.redactedText,
-          imageBuffer: validatedImage?.buffer,
-          imageMimeType: validatedImage?.mimeType,
-          language,
-        });
-
-        const merged = validateAndMergeAnalysis(
-          rawAiOutput,
-          normalizedText,
-          rulesResult,
-          redaction.redactedCount
-        );
-
-        res.status(200).json(merged);
-      } catch (err) {
-        const errStatus = (err as { status?: number })?.status;
-        // Fail closed with generic message; never expose stack traces or API keys
-        if (errStatus === 429) {
-          const fallback = buildFailClosedResponse(rulesResult, redaction.redactedCount, 'quota');
-          res.status(429).json({
-            error:
-              'AI service quota reached temporarily. Please wait a minute and retry, or check your API key tier in Settings > Secrets.',
-            code: 'UPSTREAM_RATE_LIMIT',
-            fallback,
-          });
-          return;
-        }
-        const fallback = buildFailClosedResponse(rulesResult, redaction.redactedCount, 'unavailable');
-        res.status(503).json({
-          error: 'Unable to complete AI analysis safely. Please retry later or call your bank directly.',
-          code: 'AI_UNAVAILABLE',
-          fallback,
-        });
-      }
+      res.status(result.status).json(result.body);
     }
   );
 

@@ -133,6 +133,9 @@ export async function analyzeWithGemini(params: {
     throw new Error('GEMINI_API_KEY is not configured on the server.');
   }
 
+  const configuredModel = (process.env.GEMINI_MODEL ?? '').trim();
+  const model = configuredModel || 'gemini-4-hydrogen';
+
   const ai = new GoogleGenAI({
     apiKey,
     httpOptions: {
@@ -165,7 +168,7 @@ export async function analyzeWithGemini(params: {
     for (let attempt = 0; attempt <= retryDelaysMs.length; attempt += 1) {
       try {
         const response = await ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
+          model,
           contents: { parts },
           config: {
             systemInstruction,

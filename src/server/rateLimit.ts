@@ -11,7 +11,9 @@ export interface DailyBudget {
   reset(): void;
 }
 
-export function extractClientIp(req: Pick<Request, 'ip' | 'headers' | 'socket'>): string {
+export function extractClientIp(
+  req: Pick<Request, 'headers' | 'socket'> & { ip?: string }
+): string {
   const xff = req.headers['x-forwarded-for'];
   const rawXff = Array.isArray(xff) ? xff[xff.length - 1] : xff;
 

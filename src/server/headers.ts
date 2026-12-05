@@ -26,22 +26,39 @@ const DEV_PREVIEW_CSP_HEADER = [
   "form-action 'self'",
 ].join('; ');
 
+export const PROD_SECURITY_HEADERS: ReadonlyArray<readonly [string, string]> = [
+  ['Content-Security-Policy', PROD_CSP_HEADER],
+  ['Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload'],
+  ['X-Content-Type-Options', 'nosniff'],
+  ['Referrer-Policy', 'no-referrer'],
+  ['Permissions-Policy', 'camera=(), geolocation=(), payment=(), usb=(), microphone=(self)'],
+  ['Cross-Origin-Opener-Policy', 'same-origin'],
+  ['Cross-Origin-Resource-Policy', 'same-origin'],
+  ['X-Frame-Options', 'DENY'],
+];
+
+export function applySecurityHeadersToResponse(
+  res: Pick<Response, 'setHeader'>,
+  devPreview = false
+): void {
+  if (!devPreview) {
+    for (const [name, value] of PROD_SECURITY_HEADERS) {
+      res.setHeader(name, value);
+    }
+    return;
+  }
+
+  res.setHeader('Content-Security-Policy', DEV_PREVIEW_CSP_HEADER);
+  res.setHeader('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Permissions-Policy', 'camera=(), geolocation=(), payment=(), usb=(), microphone=(self)');
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+}
+
 export function createSecurityHeadersMiddleware(devPreview = false) {
   return function applySecurityHeaders(_req: Request, res: Response, next: NextFunction): void {
-    res.setHeader('Content-Security-Policy', devPreview ? DEV_PREVIEW_CSP_HEADER : PROD_CSP_HEADER);
-    res.setHeader('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader('Permissions-Policy', 'camera=(), geolocation=(), payment=(), usb=(), microphone=(self)');
-
-    if (!devPreview) {
-      res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
-      res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
-      res.setHeader('X-Frame-Options', 'DENY');
-    } else {
-      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-    }
-
+    applySecurityHeadersToResponse(res, devPreview);
     next();
   };
 }
