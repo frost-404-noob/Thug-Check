@@ -4,13 +4,13 @@
   "version": "1.0.0",
   "type": "module",
   "engines": {
-    "node": ">=22.14.0"
+    "node": ">=22.18.0"
   },
   "scripts": {
     "dev": "tsx server.ts",
     "build": "vite build",
     "start": "node server.ts",
-    "preview": "NODE_ENV=production node server.ts",
+    "preview": "node -e \"process.env.NODE_ENV='production'; import('./server.ts');\"",
     "test": "node --import tsx --test tests/security.test.ts tests/abuse.test.ts tests/frontend.test.ts",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit"
@@ -19,7 +19,7 @@
     "@fontsource/jetbrains-mono": "^5.3.0",
     "@fontsource/noto-sans-devanagari": "^5.3.0",
     "@fontsource/plus-jakarta-sans": "^5.3.0",
-    "@google/genai": "^2.4.0",
+    "@google/genai": "^2.32.0",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^6.1.1",
     "dotenv": "^17.2.3",

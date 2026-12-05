@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
+import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +13,12 @@ async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
   const port = isProd ? Number(process.env.PORT || 8080) : 3000;
 
+  if (!process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY === 'MY_GEMINI_API_KEY') {
+    process.stderr.write(
+      'Warning: GEMINI_API_KEY is not configured. Copy .env.example to .env and set GEMINI_API_KEY before analyzing messages.\n'
+    );
+  }
+
   const app = createApp({ devPreview: !isProd });
 
   if (!isProd) {
@@ -23,6 +30,10 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
+    const indexHtml = path.join(distDir, 'index.html');
+    if (!fs.existsSync(indexHtml)) {
+      throw new Error('Missing dist/index.html. Run "npm run build" before starting in production mode.');
+    }
     app.get('/.well-known/security.txt', (_req, res) => {
       res.type('text/plain; charset=utf-8');
       res.sendFile(path.join(distDir, '.well-known', 'security.txt'));
